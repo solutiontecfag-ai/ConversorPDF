@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF para Excel</title>
+<style>
+*{box-sizing:border-box}
+:root{--bg:#f4f6fb;--card:#fff;--tx:#1d2433;--mut:#6b7488;--bd:#dde2ee;--pri:#2457d6;--pri2:#1b44ab;--ok:#18794e;--okbg:#e4f5ec;--er:#b42318;--erbg:#fdebea;--wa:#92600a;--wabg:#fff3d6}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+.wrap{max-width:1100px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:var(--mut);margin:0 0 20px;font-size:14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:18px;margin-bottom:16px}
+.drop{border:2px dashed #b9c3dc;border-radius:12px;padding:34px 16px;text-align:center;cursor:pointer;transition:.15s;background:#fafbff}
+.drop:hover,.drop.on{border-color:var(--pri);background:#eef3ff}
+.drop b{display:block;font-size:16px;margin-bottom:4px}
+.drop span{color:var(--mut);font-size:13px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+select,button{font:inherit}
+select{padding:8px 10px;border:1px solid var(--bd);border-radius:8px;background:#fff}
+label.l{font-size:13px;color:var(--mut)}
+button{border:0;border-radius:8px;padding:10px 16px;cursor:pointer;font-weight:600}
+.pri{background:var(--pri);color:#fff}.pri:hover{background:var(--pri2)}
+.pri:disabled{background:#a9b6d8;cursor:not-allowed}
+.sec{background:#e9edf7;color:var(--tx)}.sec:hover{background:#dce3f3}
+.chk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mut)}
+#fileinfo{font-size:14px;margin-top:12px;display:none}
+.bar{height:6px;background:#e6eaf5;border-radius:4px;overflow:hidden;margin-top:12px;display:none}
+.bar i{display:block;height:100%;width:0;background:var(--pri);transition:width .2s}
+.msg{padding:10px 12px;border-radius:8px;font-size:14px;margin-top:12px;display:none}
+.msg.er{background:var(--erbg);color:var(--er);display:block}
+.msg.wa{background:var(--wabg);color:var(--wa);display:block}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px}
+.kpi{border:1px solid var(--bd);border-radius:10px;padding:10px 12px}
+.kpi small{display:block;color:var(--mut);font-size:12px}
+.kpi b{font-size:17px}
+.conf{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.pill{font-size:13px;padding:5px 10px;border-radius:999px}
+.pill.ok{background:var(--okbg);color:var(--ok)}.pill.er{background:var(--erbg);color:var(--er)}.pill.wa{background:var(--wabg);color:var(--wa)}
+.tw{overflow:auto;max-height:430px;border:1px solid var(--bd);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th{position:sticky;top:0;background:#1f3a7a;color:#fff;text-align:left;padding:7px 8px;white-space:nowrap}
+td{padding:5px 8px;border-top:1px solid #edf0f7;white-space:nowrap;max-width:360px;overflow:hidden;text-overflow:ellipsis}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.q td{background:var(--wabg)}
+.foot{font-size:12px;color:var(--mut);margin-top:10px}
+h2{font-size:16px;margin:0 0 12px}
+.hide{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>PDF para Excel</h1>
+  <p class="sub">O arquivo é lido aqui no seu navegador e não é enviado a nenhum servidor.</p>
+
+  <div class="card">
+    <div class="drop" id="drop"><b>Clique ou arraste o PDF aqui</b><span>PDF com texto selecionável (não funciona com PDF escaneado como imagem)</span></div>
+    <input type="file" id="file" accept="application/pdf,.pdf" class="hide">
+    <div id="fileinfo"></div>
+    <div class="bar" id="bar"><i id="barin"></i></div>
+    <div class="msg" id="msg"></div>
+    <div class="row" style="margin-top:14px">
+      <label class="l" for="modo">Tipo de leitura</label>
+      <select id="modo">
+        <option value="auto">Automático</option>
+        <option value="extrato">Extrato bancário (colunas fixas)</option>
+        <option value="generico">Tabela genérica (detecta colunas)</option>
+      </select>
+      <label class="chk" id="chkWrap"><input type="checkbox" id="chkRep" checked> Remover cabeçalhos repetidos a cada página</label>
+    </div>
+  </div>
+
+  <div class="card hide" id="res">
+    <h2 id="restit">Resultado</h2>
+    <div class="kpis" id="kpis"></div>
+    <div class="conf" id="conf"></div>
+    <div class="tw"><table id="tab"></table></div>
+    <div class="foot" id="prevnote"></div>
+    <div class="row" style="margin-top:14px">
+      <button class="pri" id="btnXlsx">Baixar Excel (.xlsx)</button>
+      <button class="sec" id="btnCsv">Baixar CSV</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script>
+/* ===== Leitura de PDF → linhas/colunas (sem dependências; recebe os itens de texto do pdf.js) =====
+   Cada página: { largura, altura, itens: [ { s: texto, x: esquerda, y: topo→baixo, w: largura, h: altura da fonte } ] } */
+
+function pdfNumBR(s) {                       // "2.666,50" -> 2666.5 ; "-5.041,00" -> -5041
+  var t = String(s == null ? '' : s).replace(/\s/g, '');
+  if (!/^-?(\d{1,3}(\.\d{3})+|\d+),\d+$/.test(t)) return null;
+  return parseFloat(t.replace(/\./g, '').replace(',', '.'));
+}
+function pdfDataBR(s) {
+  var m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(s == null ? '' : s).trim());
+  if (!m) return null;
+  var d = +m[1], mo = +m[2], y = +m[3];
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  return { d: d, m: mo, y: y, txt: m[0] };
+}
+function pdfAgruparLinhas(itens, tol) {
+  tol = tol || 2.5;
+  var v = itens.filter(function (i) { return String(i.s).trim() !== ''; }).sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+  var linhas = [], atual = null;
+  v.forEach(function (it) {
+    if (!atual || it.y - atual.y > tol) { atual = { y: it.y, itens: [] }; linhas.push(atual); }
+    atual.itens.push(it);
+  });
+  linhas.forEach(function (l) { l.itens.sort(function (a, b) { return a.x - b.x; }); l.y = l.itens.reduce(function (s, i) { return s + i.y; }, 0) / l.itens.length; });
+  return linhas;
+}
+// Junta itens da mesma linha: coloca espaço quando há folga entre eles (funciona com texto por palavra, por célula ou por letra)
+function pdfJuntar(itens) {
+  var its = itens.slice().sort(function (a, b) { return a.x - b.x; });
+  var out = '', fim = null, hPrev = 0;
+  its.forEach(function (it) {
+    var s = String(it.s);
+    if (s.trim() === '') { if (out) out += ' '; fim = Math.max(fim == null ? 0 : fim, it.x + it.w); return; }
+    var gap = fim == null ? 0 : it.x - fim;
+    if (out && !/\s$/.test(out) && !/^\s/.test(s) && gap > Math.max(it.h || 0, hPrev) * 0.18) out += ' ';
+    out += s;
+    fim = it.x + it.w; hPrev = it.h || 0;
+  });
+  return out.replace(/\s+/g, ' ').trim();
+}
+// Junta itens que se tocam na mesma linha (letras/palavras da mesma célula); itens sobrepostos ou distantes ficam separados
+function pdfNormalizar(paginas) {
+  return paginas.map(function (pg) {
+    var novos = [];
+    pdfAgruparLinhas(pg.itens).forEach(function (l) {
+      var cur = null;
+      l.itens.forEach(function (it) {
+        var h = it.h || 7;
+        if (cur) {
+          var gap = it.x - (cur.x + cur.w);
+          if (gap >= -h * 0.2 && gap <= h * 0.6) {
+            cur.s = cur.s + (gap > h * 0.18 && !/\s$/.test(cur.s) && !/^\s/.test(it.s) ? ' ' : '') + it.s;
+            cur.w = Math.max(cur.w, it.x + it.w - cur.x); cur.h = Math.max(cur.h || 0, h);
+            return;
+          }
+          novos.push(cur);
+        }
+        cur = { s: it.s, x: it.x, y: l.y, w: it.w, h: it.h };
+      });
+      if (cur) novos.push(cur);
+    });
+    return { largura: pg.largura, altura: pg.altura, itens: novos };
+  });
+}
+function pdfTextoLinhas(linhas) { return linhas.map(function (l) { return pdfJuntar(l.itens); }).filter(Boolean).join(' '); }
+
+/* ---------- Extrato bancário (relatório do ERP: DATA / DOCUMENTO / BENEFICIÁRIO / HISTÓRICO / CONC / CRÉDITO / DÉBITO / SALDO) ---------- */
+function pdfEhCabecalhoExtrato(linha) {
+  var t = pdfJuntar(linha.itens).toUpperCase();
+  return /\bDATA\b/.test(t) && /\bDOCUMENTO\b/.test(t) && /\bSALDO\b/.test(t) && /\bD[ÉE]BITO\b/.test(t) && /\bCR[ÉE]DITO\b/.test(t);
+}
+function pdfEhExtrato(paginas) {
+  paginas = pdfNormalizar(paginas);
+  for (var p = 0; p < Math.min(2, paginas.length); p++) {
+    var ls = pdfAgruparLinhas(paginas[p].itens);
+    for (var i = 0; i < ls.length; i++) if (pdfEhCabecalhoExtrato(ls[i])) return true;
+  }
+  return false;
+}
+function pdfColExtrato(it, C) {
+  var x = it.x, cx = it.x + it.w / 2;
+  if (x < C.c1) return 'data';
+  if (x < C.c2) return 'doc';
+  if (x < C.c3) return 'benef';
+  if (x < C.c4) return 'hist';
+  if (x < C.c5) return 'conc';
+  if (cx < C.b1) return 'cred';
+  if (cx < C.b2) return 'deb';
+  return 'saldo';
+}
+function pdfLerExtrato(paginas) {
+  paginas = pdfNormalizar(paginas);
+  var W = paginas[0].largura;
+  var C = { c1: .089 * W, c2: .178 * W, c3: .4245 * W, c4: .635 * W, c5: .712 * W, b1: .818 * W, b2: .898 * W };
+  var recs = [], meta = { empresa: '', periodo: '', emissao: '', banco: '', agencia: '', conta: '' };
+  var totais = null, rodape = [];
+  paginas.forEach(function (pg, pi) {
+    var linhas = pdfAgruparLinhas(pg.itens);
+    var cab = -1;
+    linhas.forEach(function (l, i) { if (cab < 0 && pdfEhCabecalhoExtrato(l)) cab = i; });
+    if (cab < 0) return;
+    if (pi === 0) {
+      var topo = linhas.slice(0, cab).map(function (l) { return { y: l.y, t: pdfJuntar(l.itens), l: l }; });
+      var all = topo.map(function (x) { return x.t; }).join(' | ');
+      var m;
+      if ((m = /Per[ií]odo de:\s*(\d{2}\/\d{2}\/\d{4})\s*a\s*(\d{2}\/\d{2}\/\d{4})/i.exec(all))) meta.periodo = m[1] + ' a ' + m[2];
+      if ((m = /(\d{2}\/\d{2}\/\d{4})\s*-\s*(\d{2}:\d{2})/.exec(all))) meta.emissao = m[1] + ' ' + m[2];
+      topo.forEach(function (x) {
+        var mm = /BANCO:\s*(.*?)\s+AG[ÊE]NCIA:\s*(\S+)\s+CONTA CORRENTE:\s*(\S+)/i.exec(x.t);
+        if (mm) { meta.banco = mm[1]; meta.agencia = mm[2]; meta.conta = mm[3]; }
+      });
+      // empresa: linha logo abaixo do "Período", encostada à esquerda
+      var iper = -1; topo.forEach(function (x, i) { if (iper < 0 && /Per[ií]odo de:/i.test(x.t)) iper = i; });
+      for (var k = Math.max(0, iper); k < topo.length; k++) {
+        var esq = topo[k].l.itens.filter(function (it) { return it.x < C.c3; });
+        var txt = pdfJuntar(esq);
+        if (txt && !/Per[ií]odo|BANCO:|Extrato/i.test(txt) && /^[A-ZÀ-Ú0-9 .&\-\/]+$/.test(txt)) { meta.empresa = txt; break; }
+      }
+    }
+    var corpo = linhas.slice(cab + 1), atual = null, noRodape = false;
+    corpo.forEach(function (l) {
+      if (noRodape) { rodape.push({ pg: pi, l: l }); return; }
+      var primeiro = pdfJuntar(l.itens.filter(function (it) { return it.x > C.c4 - 10; }));
+      if (/^Total\b/i.test(primeiro)) {
+        noRodape = true;
+        var nums = l.itens.filter(function (it) { return it.x > C.c5 && pdfNumBR(String(it.s).trim()) != null; });
+        totais = { cred: null, deb: null, saldo: null };
+        nums.forEach(function (it) { var c = pdfColExtrato(it, C), v = pdfNumBR(String(it.s).trim()); if (c === 'cred') totais.cred = v; else if (c === 'deb') totais.deb = v; else if (c === 'saldo') totais.saldo = v; });
+        return;
+      }
+      var dt = l.itens.filter(function (it) { return it.x < C.c1; });
+      var data = pdfDataBR(pdfJuntar(dt));
+      if (data) { atual = { data: data, pagina: pi + 1, cols: { data: [], doc: [], benef: [], hist: [], conc: [], cred: [], deb: [], saldo: [] } }; recs.push(atual); }
+      else if (!atual) { atual = recs.length ? recs[recs.length - 1] : null; }
+      if (!atual) return;
+      l.itens.forEach(function (it) { if (String(it.s).trim() === '') return; atual.cols[pdfColExtrato(it, C)].push({ it: it, y: l.y }); });
+    });
+  });
+  // montar linhas finais
+  var rows = recs.map(function (r) {
+    function txt(col) {
+      var por = {}, ys = [];
+      r.cols[col].forEach(function (o) { var k = Math.round(o.y * 10); if (!por[k]) { por[k] = []; ys.push(k); } por[k].push(o.it); });
+      ys.sort(function (a, b) { return a - b; });
+      return ys.map(function (k) { return pdfJuntar(por[k]); }).join(' ').trim();
+    }
+    var cred = pdfNumBR(txt('cred')), deb = pdfNumBR(txt('deb')), saldo = pdfNumBR(txt('saldo'));
+    return { data: r.data, doc: txt('doc'), benef: txt('benef'), hist: txt('hist'), conc: txt('conc'), cred: cred, deb: deb, saldo: saldo, pagina: r.pagina };
+  });
+  // resumo do rodapé (blocos DÉBITOS / CRÉDITOS)
+  var resumo = { debitos: { conciliado: null, naoConciliado: null }, creditos: { conciliado: null, naoConciliado: null } };
+  var cab2 = [];
+  rodape.forEach(function (o) {
+    o.l.itens.forEach(function (it) {
+      var s = String(it.s).trim().toUpperCase();
+      if (s === 'DÉBITOS' || s === 'DEBITOS') cab2.push({ k: 'debitos', x: it.x });
+      if (s === 'CRÉDITOS' || s === 'CREDITOS') cab2.push({ k: 'creditos', x: it.x });
+    });
+  });
+  if (cab2.length) {
+    rodape.forEach(function (o) {
+      var blocos = {};
+      o.l.itens.forEach(function (it) {
+        var best = null; cab2.forEach(function (c) { if (c.x <= it.x + 3 && (!best || c.x > best.x)) best = c; });
+        if (!best) return;
+        (blocos[best.k] = blocos[best.k] || []).push(it);
+      });
+      Object.keys(blocos).forEach(function (k) {
+        var t = pdfJuntar(blocos[k]).replace(/\s+/g, ' ');
+        var m = /TOTAL\s+(N[ÃA]O\s+)?CONCILIADO\s*=\s*R\$\s*(-?[\d.,]+)/i.exec(t);
+        if (m) resumo[k][m[1] ? 'naoConciliado' : 'conciliado'] = pdfNumBR(m[2]);
+      });
+    });
+  }
+  // conferências
+  var soma = function (arr) { return Math.round(arr.reduce(function (s, v) { return s + (v || 0); }, 0) * 100) / 100; };
+  var sc = soma(rows.map(function (r) { return r.cred; })), sd = soma(rows.map(function (r) { return r.deb; }));
+  var conf = [];
+  function add(rot, esp, obt) { conf.push({ rotulo: rot, esperado: esp, obtido: obt, ok: esp != null && Math.abs(esp - obt) < 0.005 }); }
+  if (totais) {
+    if (totais.cred != null) add('Total de créditos', totais.cred, sc);
+    if (totais.deb != null) add('Total de débitos', totais.deb, sd);
+    var ultimo = null; rows.forEach(function (r) { if (r.saldo != null) ultimo = r.saldo; });
+    if (totais.saldo != null && ultimo != null) add('Saldo final', totais.saldo, ultimo);
+  }
+  // consistência do saldo linha a linha (detecta valor colocado na coluna errada)
+  var quebras = [], prev = null;
+  rows.forEach(function (r, i) {
+    if (r.saldo == null) return;
+    if (prev != null && (r.cred != null || r.deb != null)) {
+      var esperado = Math.round((prev + (r.cred || 0) - (r.deb || 0)) * 100) / 100;
+      if (Math.abs(esperado - r.saldo) > 0.005) quebras.push(i);
+    }
+    prev = r.saldo;
+  });
+  return { tipo: 'extrato', meta: meta, rows: rows, totais: totais, resumo: resumo, conferencia: conf, quebras: quebras, somaCred: sc, somaDeb: sd };
+}
+
+/* ---------- Tabela genérica (qualquer PDF com texto): detecta colunas pelos "corredores" vazios e junta linhas de continuação ---------- */
+function pdfLerGenerico(paginas, opc) {
+  opc = opc || {};
+  paginas = pdfNormalizar(paginas);
+  var juntarCont = opc.juntarContinuacao !== false;
+  var todas = [];
+  paginas.forEach(function (pg, pi) {
+    pdfAgruparLinhas(pg.itens).forEach(function (l) {
+      // células: itens separados por uma folga larga
+      var cels = [], c = null;
+      l.itens.forEach(function (it) {
+        var h = it.h || 7;
+        if (!c || it.x - c.x1 > h * 0.9) { c = { x0: it.x, x1: it.x + it.w, its: [it] }; cels.push(c); }
+        else { c.its.push(it); c.x1 = Math.max(c.x1, it.x + it.w); }
+      });
+      cels.forEach(function (k) { k.t = pdfJuntar(k.its); });
+      todas.push({ pg: pi, y: l.y, cels: cels });
+    });
+  });
+  if (!todas.length) return { tipo: 'generico', cabecalho: [], rows: [] };
+  var W = Math.ceil(Math.max.apply(null, paginas.map(function (p) { return p.largura; })));
+  // cobertura por faixa de 1pt, só nas linhas que parecem de tabela (>= 3 células)
+  var tab = todas.filter(function (l) { return l.cels.length >= 3; });
+  var base = tab.length >= 3 ? tab : todas;
+  var cob = new Array(W + 2).fill(0);
+  base.forEach(function (l) { l.cels.forEach(function (k) { for (var x = Math.max(0, Math.floor(k.x0)); x <= Math.min(W, Math.ceil(k.x1)); x++) cob[x]++; }); });
+  var lim = Math.max(1, base.length * 0.02), cortes = [], x = 0;
+  while (x <= W) {
+    if (cob[x] <= lim) { var ini = x; while (x <= W && cob[x] <= lim) x++; if (x - ini >= 3 && ini > 0 && x < W) cortes.push((ini + x - 1) / 2); }
+    else x++;
+  }
+  var ncol = cortes.length + 1;
+  function colDe(k) { var cx = (k.x0 + k.x1) / 2; var i = 0; while (i < cortes.length && cx > cortes[i]) i++; return i; }
+  var rows = [];
+  todas.forEach(function (l) {
+    var r = new Array(ncol).fill('');
+    l.cels.forEach(function (k) { var i = colDe(k); r[i] = r[i] ? r[i] + ' ' + k.t : k.t; });
+    r.pg = l.pg + 1;
+    if (r.every(function (v) { return v === ''; })) return;
+    var ult = rows[rows.length - 1];
+    var preench = r.filter(Boolean);
+    var temNum = preench.some(function (v) { return pdfNumBR(v) != null || /^Total\b/i.test(v); });
+    var ehCont = !r[0] || (/^\d{2}\/\d{2}\/\d{4}\b/.test(ult && ult[0] || '') && !/^\d{2}\/\d{2}\/\d{4}\b/.test(r[0]));
+    if (juntarCont && ult && ehCont && !temNum && l.pg === ult.pg - 1 && preench.length <= 2) {
+      r.forEach(function (v, i) { if (v) ult[i] = ult[i] ? ult[i] + ' ' + v : v; });
+    } else rows.push(r);
+  });
+  // remove linhas repetidas em (quase) todas as páginas, mantendo a primeira ocorrência (cabeçalhos de página)
+  if (opc.removerRepetidas !== false && paginas.length > 1) {
+    var cont = {}, paginasPorChave = {};
+    rows.forEach(function (r) { var k = r.join('\u0001'); (paginasPorChave[k] = paginasPorChave[k] || {})[r.pg] = 1; });
+    var minPg = Math.max(2, Math.ceil(paginas.length * 0.6)), visto = {};
+    rows = rows.filter(function (r) {
+      var k = r.join('\u0001'), n = Object.keys(paginasPorChave[k]).length;
+      if (n >= minPg) { if (visto[k]) return false; visto[k] = 1; }
+      return true;
+    });
+  }
+  return { tipo: 'generico', colunas: ncol, rows: rows };
+}
+
+if (typeof module !== 'undefined') module.exports = { pdfNormalizar: pdfNormalizar, pdfNumBR: pdfNumBR, pdfDataBR: pdfDataBR, pdfAgruparLinhas: pdfAgruparLinhas, pdfJuntar: pdfJuntar, pdfEhExtrato: pdfEhExtrato, pdfLerExtrato: pdfLerExtrato, pdfLerGenerico: pdfLerGenerico };
+
+</script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var estado = { nome: '', paginas: null, resultado: null };
+  var fmtBR = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  function msg(t, tipo) { var m = $('msg'); m.className = 'msg' + (t ? ' ' + tipo : ''); m.textContent = t || ''; }
+  function barra(p) { $('bar').style.display = p == null ? 'none' : 'block'; $('barin').style.width = (p || 0) + '%'; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+  /* ---------- arquivo ---------- */
+  var drop = $('drop'), file = $('file');
+  drop.onclick = function () { file.click(); };
+  ['dragenter', 'dragover'].forEach(function (e) { drop.addEventListener(e, function (ev) { ev.preventDefault(); drop.classList.add('on'); }); });
+  ['dragleave', 'drop'].forEach(function (e) { drop.addEventListener(e, function (ev) { ev.preventDefault(); drop.classList.remove('on'); }); });
+  drop.addEventListener('drop', function (ev) { var f = ev.dataTransfer.files[0]; if (f) abrir(f); });
+  file.onchange = function () { if (file.files[0]) abrir(file.files[0]); file.value = ''; };
+  $('modo').onchange = processar;
+  $('chkRep').onchange = processar;
+
+  async function abrir(f) {
+    msg('');
+    $('res').classList.add('hide');
+    if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') { msg('Selecione um arquivo PDF.', 'er'); return; }
+    if (!window.pdfjsLib) { msg('Não foi possível carregar a biblioteca de leitura de PDF (pdf.js). Verifique a conexão com a internet e recarregue a página.', 'er'); return; }
+    $('fileinfo').style.display = 'block';
+    $('fileinfo').textContent = f.name + ' · ' + (f.size / 1024).toFixed(0) + ' KB';
+    estado.nome = f.name.replace(/\.pdf$/i, '');
+    barra(2);
+    try {
+      var buf = await f.arrayBuffer();
+      var pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+      var paginas = [], total = 0;
+      for (var n = 1; n <= pdf.numPages; n++) {
+        var pg = await pdf.getPage(n);
+        var vp = pg.getViewport({ scale: 1 });
+        var tc = await pg.getTextContent();
+        var itens = [];
+        tc.items.forEach(function (it) {
+          if (typeof it.str !== 'string' || !it.str.trim()) return;
+          var t = it.transform;
+          itens.push({ s: it.str, x: t[4], y: vp.height - t[5], w: it.width, h: Math.abs(t[3]) || it.height || 8 });
+        });
+        total += itens.length;
+        paginas.push({ largura: vp.width, altura: vp.height, itens: itens });
+        barra(2 + Math.round(n / pdf.numPages * 90));
+      }
+      barra(null);
+      if (!total) { msg('Este PDF não tem texto selecionável (provavelmente é imagem escaneada). Seria necessário OCR.', 'er'); return; }
+      estado.paginas = paginas;
+      $('fileinfo').textContent = f.name + ' · ' + pdf.numPages + ' página(s) · ' + (f.size / 1024).toFixed(0) + ' KB';
+      processar();
+    } catch (e) {
+      barra(null);
+      msg('Não consegui ler este PDF: ' + (e && e.message ? e.message : e), 'er');
+    }
+  }
+
+  function processar() {
+    if (!estado.paginas) return;
+    msg('');
+    var modo = $('modo').value;
+    try {
+      var ext = pdfEhExtrato(estado.paginas);
+      var usar = modo === 'auto' ? (ext ? 'extrato' : 'generico') : modo;
+      if (usar === 'extrato' && !ext) { msg('Este PDF não parece um extrato no layout esperado. Usei a leitura de tabela genérica.', 'wa'); usar = 'generico'; }
+      $('chkWrap').style.display = usar === 'generico' ? '' : 'none';
+      estado.resultado = usar === 'extrato' ? pdfLerExtrato(estado.paginas) : pdfLerGenerico(estado.paginas, { removerRepetidas: $('chkRep').checked });
+      if (usar === 'extrato' && !estado.resultado.rows.length) { msg('Não encontrei lançamentos. Usei a leitura de tabela genérica.', 'wa'); estado.resultado = pdfLerGenerico(estado.paginas, { removerRepetidas: $('chkRep').checked }); }
+      mostrar();
+    } catch (e) { msg('Erro ao interpretar o PDF: ' + (e && e.message ? e.message : e), 'er'); }
+  }
+
+  /* ---------- tela ---------- */
+  var COLS_EXT = ['Data', 'Documento', 'Beneficiário', 'Histórico', 'Conc.', 'Crédito', 'Débito', 'Saldo', 'Pág.'];
+  function mostrar() {
+    var r = estado.resultado, k = $('kpis'), c = $('conf'), t = $('tab'), h = '';
+    $('res').classList.remove('hide');
+    k.innerHTML = ''; c.innerHTML = '';
+    if (r.tipo === 'extrato') {
+      $('restit').textContent = 'Extrato bancário' + (r.meta.empresa ? ' · ' + r.meta.empresa : '');
+      var kp = [['Lançamentos', r.rows.length], ['Créditos', fmtBR.format(r.somaCred)], ['Débitos', fmtBR.format(r.somaDeb)]];
+      var ult = null; r.rows.forEach(function (x) { if (x.saldo != null) ult = x.saldo; });
+      kp.push(['Saldo final', ult == null ? '-' : fmtBR.format(ult)]);
+      if (r.meta.banco) kp.push(['Banco / Ag. / Conta', r.meta.banco + ' / ' + r.meta.agencia + ' / ' + r.meta.conta]);
+      if (r.meta.periodo) kp.push(['Período', r.meta.periodo]);
+      k.innerHTML = kp.map(function (x) { return '<div class="kpi"><small>' + esc(x[0]) + '</small><b>' + esc(x[1]) + '</b></div>'; }).join('');
+      r.conferencia.forEach(function (x) {
+        c.innerHTML += '<span class="pill ' + (x.ok ? 'ok' : 'er') + '">' + (x.ok ? '✔ ' : '✖ ') + esc(x.rotulo) + ': ' + (x.ok ? 'confere com o rodapé do PDF (' + fmtBR.format(x.esperado) + ')' : 'PDF ' + fmtBR.format(x.esperado) + ' × lido ' + fmtBR.format(x.obtido)) + '</span>';
+      });
+      if (!r.conferencia.length) c.innerHTML += '<span class="pill wa">Rodapé de totais não encontrado, conferência não realizada</span>';
+      c.innerHTML += r.quebras.length ? '<span class="pill wa">⚠ ' + r.quebras.length + ' linha(s) com saldo que não fecha (destacadas em amarelo)</span>' : '<span class="pill ok">✔ Saldo linha a linha fecha</span>';
+      h = '<thead><tr>' + COLS_EXT.map(function (x, i) { return '<th>' + x + '</th>'; }).join('') + '</tr></thead><tbody>';
+      var lim = Math.min(r.rows.length, 300);
+      for (var i = 0; i < lim; i++) {
+        var x = r.rows[i], q = r.quebras.indexOf(i) > -1;
+        h += '<tr' + (q ? ' class="q"' : '') + '><td>' + x.data.txt + '</td><td>' + esc(x.doc) + '</td><td>' + esc(x.benef) + '</td><td>' + esc(x.hist) + '</td><td>' + esc(x.conc) + '</td>' +
+          [x.cred, x.deb, x.saldo].map(function (v) { return '<td class="n">' + (v == null ? '' : fmtBR.format(v)) + '</td>'; }).join('') + '<td class="n">' + x.pagina + '</td></tr>';
+      }
+      t.innerHTML = h + '</tbody>';
+      $('prevnote').textContent = r.rows.length > lim ? 'Mostrando as primeiras ' + lim + ' de ' + r.rows.length + ' linhas. O Excel terá todas.' : '';
+    } else {
+      $('restit').textContent = 'Tabela detectada';
+      k.innerHTML = '<div class="kpi"><small>Linhas</small><b>' + r.rows.length + '</b></div><div class="kpi"><small>Colunas</small><b>' + r.colunas + '</b></div>';
+      c.innerHTML = '<span class="pill wa">Leitura genérica: confira o resultado. Se as colunas vierem misturadas, o layout do PDF pode precisar de um leitor dedicado.</span>';
+      var lim2 = Math.min(r.rows.length, 300);
+      h = '<thead><tr>' + r.rows[0].map(function (_, i) { return '<th>Col ' + (i + 1) + '</th>'; }).join('') + '</tr></thead><tbody>';
+      for (var j = 0; j < lim2; j++) h += '<tr>' + r.rows[j].map(function (v) { return '<td' + (pdfNumBR(v) != null ? ' class="n"' : '') + '>' + esc(v) + '</td>'; }).join('') + '</tr>';
+      t.innerHTML = h + '</tbody>';
+      $('prevnote').textContent = r.rows.length > lim2 ? 'Mostrando as primeiras ' + lim2 + ' de ' + r.rows.length + ' linhas. O Excel terá todas.' : '';
+    }
+  }
+
+  /* ---------- downloads ---------- */
+  function baixar(blob, nome) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome;
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  }
+  function dataUTC(d) { return new Date(Date.UTC(d.y, d.m - 1, d.d)); }
+  var NUM = '#,##0.00;[Red]-#,##0.00';
+
+  $('btnXlsx').onclick = async function () {
+    var r = estado.resultado; if (!r) return;
+    if (!window.ExcelJS) { msg('Não foi possível carregar a biblioteca do Excel (ExcelJS). Verifique a conexão e recarregue a página.', 'er'); return; }
+    var btn = this; btn.disabled = true;
+    try {
+      var wb = new ExcelJS.Workbook(); wb.created = new Date();
+      var head = { font: { bold: true, color: { argb: 'FFFFFFFF' } }, fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F3A7A' } }, alignment: { vertical: 'middle' } };
+      if (r.tipo === 'extrato') {
+        var ws = wb.addWorksheet('Extrato', { views: [{ state: 'frozen', ySplit: 1 }] });
+        ws.columns = [{ header: 'Data', width: 12 }, { header: 'Documento', width: 16 }, { header: 'Beneficiário', width: 48 }, { header: 'Histórico', width: 42 }, { header: 'Conc.', width: 8 }, { header: 'Crédito', width: 15 }, { header: 'Débito', width: 15 }, { header: 'Saldo', width: 16 }, { header: 'Pág.', width: 6 }];
+        ws.getRow(1).eachCell(function (c) { Object.assign(c, head); });
+        r.rows.forEach(function (x, i) {
+          var row = ws.addRow([dataUTC(x.data), x.doc, x.benef, x.hist, x.conc, x.cred, x.deb, x.saldo, x.pagina]);
+          row.getCell(1).numFmt = 'dd/mm/yyyy';
+          row.getCell(2).numFmt = '@';
+          [6, 7, 8].forEach(function (c) { row.getCell(c).numFmt = NUM; });
+          if (r.quebras.indexOf(i) > -1) row.eachCell(function (c) { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF3D6' } }; });
+        });
+        var n = r.rows.length, ult = null; r.rows.forEach(function (x) { if (x.saldo != null) ult = x.saldo; });
+        var tot = ws.addRow(['', '', '', 'Total', '', { formula: 'SUM(F2:F' + (n + 1) + ')', result: r.somaCred }, { formula: 'SUM(G2:G' + (n + 1) + ')', result: r.somaDeb }, ult, '']);
+        tot.font = { bold: true }; tot.eachCell(function (c) { c.border = { top: { style: 'thin' } }; });
+        [6, 7, 8].forEach(function (c) { tot.getCell(c).numFmt = NUM; });
+        ws.autoFilter = { from: 'A1', to: 'I' + (n + 1) };
+        var rs = wb.addWorksheet('Resumo');
+        rs.columns = [{ width: 34 }, { width: 22 }, { width: 22 }, { width: 14 }];
+        var add = function (a, b, c, d) { return rs.addRow([a, b, c, d]); };
+        add('Empresa', r.meta.empresa).font = { bold: true };
+        add('Banco', r.meta.banco); add('Agência', r.meta.agencia); add('Conta corrente', r.meta.conta);
+        add('Período', r.meta.periodo); add('Emissão do relatório', r.meta.emissao); add('Arquivo de origem', estado.nome + '.pdf');
+        rs.addRow([]);
+        var hh = add('Conferência com o rodapé do PDF', 'No PDF', 'Lido', 'Situação'); hh.eachCell(function (c) { Object.assign(c, head); });
+        r.conferencia.forEach(function (x) { var rw = add(x.rotulo, x.esperado, x.obtido, x.ok ? 'OK' : 'DIVERGE'); rw.getCell(2).numFmt = NUM; rw.getCell(3).numFmt = NUM; rw.getCell(4).font = { bold: true, color: { argb: x.ok ? 'FF18794E' : 'FFB42318' } }; });
+        add('Linhas com saldo que não fecha', r.quebras.length);
+        if (r.resumo) {
+          rs.addRow([]);
+          var h2 = add('Conciliação (rodapé do PDF)', 'Débitos', 'Créditos'); h2.eachCell(function (c) { Object.assign(c, head); });
+          var a1 = add('Total conciliado', r.resumo.debitos.conciliado, r.resumo.creditos.conciliado);
+          var a2 = add('Total não conciliado', r.resumo.debitos.naoConciliado, r.resumo.creditos.naoConciliado);
+          [a1, a2].forEach(function (q) { q.getCell(2).numFmt = NUM; q.getCell(3).numFmt = NUM; });
+        }
+      } else {
+        var wg = wb.addWorksheet('Dados', { views: [{ state: 'frozen', ySplit: 0 }] });
+        r.rows.forEach(function (lin) {
+          var cel = lin.map(function (v) {
+            var nm = pdfNumBR(v); if (nm != null) return { v: nm, f: NUM };
+            var dt = pdfDataBR(v); if (dt) return { v: dataUTC(dt), f: 'dd/mm/yyyy' };
+            return { v: v, f: null };
+          });
+          var row = wg.addRow(cel.map(function (c) { return c.v; }));
+          cel.forEach(function (c, i) { if (c.f) row.getCell(i + 1).numFmt = c.f; });
+        });
+        for (var i = 1; i <= r.colunas; i++) {
+          var mx = 8; wg.getColumn(i).eachCell(function (c) { var l = String(c.value == null ? '' : (c.value instanceof Date ? '00/00/0000' : c.value)).length; if (l > mx) mx = l; });
+          wg.getColumn(i).width = Math.min(60, mx + 2);
+        }
+      }
+      var buf = await wb.xlsx.writeBuffer();
+      baixar(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), estado.nome + '.xlsx');
+    } catch (e) { msg('Erro ao gerar o Excel: ' + (e && e.message ? e.message : e), 'er'); }
+    btn.disabled = false;
+  };
+
+  $('btnCsv').onclick = function () {
+    var r = estado.resultado; if (!r) return;
+    var q = function (v) { v = v == null ? '' : String(v); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var nb = function (v) { return v == null ? '' : String(v).replace('.', ','); };
+    var linhas = r.tipo === 'extrato'
+      ? [COLS_EXT.join(';')].concat(r.rows.map(function (x) { return [x.data.txt, x.doc, x.benef, x.hist, x.conc, nb(x.cred), nb(x.deb), nb(x.saldo), x.pagina].map(q).join(';'); }))
+      : r.rows.map(function (l) { return l.map(q).join(';'); });
+    baixar(new Blob(['﻿' + linhas.join('\r\n')], { type: 'text/csv;charset=utf-8' }), estado.nome + '.csv');
+  };
+})();
+</script>
+</body>
+</html>
